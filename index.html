@@ -136,7 +136,7 @@
             box-shadow: 0 0 0 #a81c1c;
             transform: translateY(3px);
         }
-        /* 按鍵上的註解文字 (橋接、角落等) */
+        /* 按鍵上的註解文字 */
         .anno {
             position: absolute;
             font-size: 13px;
@@ -171,32 +171,16 @@
             flex-direction: column;
             gap: 10px;
             margin-top: 20px;
-	    
-            // for scrolling
-	    /* 關鍵修改如下 */
-	    max-height: 400px;         /* 設定最大高度，超過即顯示滾動條 */
-	    overflow-y: auto;          /* 垂直方向自動顯示滾動條 */
-	    padding-right: 10px;       /* 預留滾動條的空間，避免內容被遮擋 */
-	    border-top: 1px solid var(--border); /* 加入一條線區隔鍵盤區 */
-	    padding-top: 15px;
-	}
-
-	/* 優化滾動條樣式（適用於 Chrome/Edge/Safari） */
-	.output-list::-webkit-scrollbar {
-	    width: 8px;
-	}
-	.output-list::-webkit-scrollbar-track {
-	    background: #f1f1f1;
-	    border-radius: 10px;
-	}
-	.output-list::-webkit-scrollbar-thumb {
-	    background: #ccc;
-	    border-radius: 10px;
-	}
-	.output-list::-webkit-scrollbar-thumb:hover {
-	    background: var(--primary);
-	}
-
+            max-height: 350px;
+            overflow-y: auto;
+            padding-right: 10px;
+            border-top: 1px solid var(--border);
+            padding-top: 15px;
+        }
+        .output-list::-webkit-scrollbar { width: 8px; }
+        .output-list::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+        .output-list::-webkit-scrollbar-thumb { background: #ccc; border-radius: 10px; }
+        .output-list::-webkit-scrollbar-thumb:hover { background: var(--primary); }
 
         .char-item {
             padding: 15px;
@@ -236,7 +220,7 @@
         <h1>🌶️ 宮保拼音 動態鍵位解析器</h1>
         <div class="subtitle">打字 ➔ 解析 ➔ 滑鼠懸停亮起對應按鍵</div>
         
-        <textarea id="inputText" placeholder="請輸入想要解析的中文... (例如：帥哥)"></textarea>
+        <textarea id="inputText" placeholder="請輸入想要解析的中文... (例如：宮保拼音真好用)"></textarea>
         <button onclick="processConversion()">開始漸進解析</button>
 
         <div class="kb-container" id="keyboardArea" style="display: none;">
@@ -284,17 +268,15 @@
     </div>
 
     <script>
-        // 將邏輯鍵位映射到實體的 CSS ID 上
+        // 核心修正 1: 原子化按鍵映射，一鍵對一 ID，不預先打包組合鍵
         const physicalKeyMap = {
-            '[B]': ['key-B'], '[P]': ['key-P'], '[M]': ['key-F', 'key-B'], '[F]': ['key-F'],
-            '[D]': ['key-D'], '[T]': ['key-T'], '[N_L]': ['key-L', 'key-D'], '[L]': ['key-L'],
+            '[B]': ['key-B'], '[P]': ['key-P'], '[F]': ['key-F'],
+            '[D]': ['key-D'], '[T]': ['key-T'], '[L]': ['key-L'],
             '[G]': ['key-G'], '[K]': ['key-K'], '[H]': ['key-H'],
-            '[J]': ['key-G'], '[Q]': ['key-K'], '[X]': ['key-H'],
-            '[ZH]': ['key-Z', 'key-F'], '[CH]': ['key-C', 'key-L'], '[SH]': ['key-S', 'key-H'], '[R_L]': ['key-H', 'key-G'],
             '[Z]': ['key-Z'], '[C]': ['key-C'], '[S]': ['key-S'],
-            '[A]': ['key-A'], '[O]': ['key-O'], '[E]': ['key-E'], '[I]': ['key-I'], '[U]': ['key-U'], '[Ü]': ['key-Ü'],
-            '[R(-i)]': ['key-R'], '[R(-u)]': ['key-R'], '[R(er)]': ['key-R'],
-            '[N]': ['key-N'], '[NG]': ['key-N', 'key-E']
+            '[A]': ['key-A'], '[O]': ['key-O'], '[E]': ['key-E'],
+            '[I]': ['key-I'], '[U]': ['key-U'], '[Ü]': ['key-Ü'],
+            '[R]': ['key-R'], '[N]': ['key-N']
         };
 
         function processConversion() {
@@ -312,115 +294,129 @@
 
             for (let i = 0; i < text.length; i++) {
                 const char = text[i];
-                
-                // 僅處理中文字元
                 if (!/[\u4e00-\u9fa5]/.test(char)) continue;
 
-                // 取得各階段拼音
                 const bopo = pinyin(char, { type: 'bopomofo' });
-                const pyStr = pinyin(char, { toneType: 'none' }).replace(/\s+/g, ''); // 移除聲調的基礎羅馬拼音
+                const rawPyStr = pinyin(char, { toneType: 'none' }).replace(/\s+/g, ''); 
                 
-                // 解析宮保邏輯
-                const { splitStr, logicalKeys } = parseGongbaoDetails(pyStr);
+                const { normalizedPy, logicalKeys } = parseGongbaoDetails(rawPyStr);
                 
-                // 建立前端顯示區塊
                 const item = document.createElement('div');
                 item.className = 'char-item';
-                item.innerHTML = `<strong>${char}</strong>&nbsp;=&nbsp;${bopo}&nbsp;=&nbsp;${splitStr}&nbsp;=&nbsp;<span class="logical-keys">${logicalKeys.join(' ')}</span>`;
+                // 視覺顯示：國字 = 注音 = 標準拼音 = 宮保按鍵陣列
+                item.innerHTML = `<strong>${char}</strong>&nbsp;=&nbsp;${bopo}&nbsp;=&nbsp;${normalizedPy}&nbsp;=&nbsp;<span class="logical-keys">${logicalKeys.join(' ')}</span>`;
                 
-                // 綁定滑鼠懸停發光事件
                 item.addEventListener('mouseenter', () => highlightKeys(logicalKeys));
                 item.addEventListener('mouseleave', resetKeys);
                 
                 outputList.appendChild(item);
             }
         }
-
+        
         function parseGongbaoDetails(pinyinStr) {
             let initial = '';
             let final = '';
+            let logicalKeys = [];
             
-            // 1. 正規化：處理 y 與 w 零聲母轉換規則
-            if (pinyinStr.startsWith('y')) {
-                if (pinyinStr === 'yi') final = 'i';
-                else if (pinyinStr === 'yu') final = 'v';
-                else if (pinyinStr === 'yue') final = 've';
-                else if (pinyinStr === 'yuan') final = 'van';
-                else if (pinyinStr === 'yun') final = 'vn';
-                else final = 'i' + pinyinStr.slice(1);
-            } else if (pinyinStr.startsWith('w')) {
-                if (pinyinStr === 'wu') final = 'u';
-                else final = 'u' + pinyinStr.slice(1);
-            } else {
-                // 提取標準聲母
-                const initials = ['zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's'];
-                for (let ini of initials) {
-                    if (pinyinStr.startsWith(ini)) {
-                        initial = ini;
-                        final = pinyinStr.slice(ini.length);
-                        break;
-                    }
+            // 1. 分離聲母與韻母
+            const initials = ['zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's'];
+            let foundInitial = false;
+            for (let ini of initials) {
+                if (pinyinStr.startsWith(ini)) {
+                    initial = ini;
+                    final = pinyinStr.slice(ini.length);
+                    foundInitial = true;
+                    break;
                 }
-                if (!initial) final = pinyinStr;
+            }
+            if (!foundInitial) final = pinyinStr;
+
+            // 核心修正 2: 完整還原 y/w 零聲母拼寫規則至原韻母
+            if (!foundInitial) {
+                if (final.startsWith('y')) {
+                    const yMap = {
+                        'yi': 'i', 'yin': 'in', 'ying': 'ing', 'ye': 'ie',
+                        'yue': 've', 'yuan': 'van', 'yun': 'vn', 'ya': 'ia',
+                        'yao': 'iao', 'you': 'iou', 'yan': 'ian', 'yang': 'iang', 'yong': 'iong'
+                    };
+                    final = yMap[final] || final;
+                } else if (final.startsWith('w')) {
+                    const wMap = {
+                        'wu': 'u', 'wa': 'ua', 'wo': 'uo', 'wai': 'uai',
+                        'wei': 'uei', 'wan': 'uan', 'wen': 'uen', 'wang': 'uang', 'weng': 'ueng'
+                    };
+                    final = wMap[final] || final;
+                }
+            } else {
+                // 特殊規則：j, q, x 後的 u 其實是 ü (v)
+                if (['j', 'q', 'x'].includes(initial) && final.startsWith('u')) {
+                    final = 'v' + final.slice(1);
+                }
+                // 省略形式還原
+                if (final === 'iu') final = 'iou';
+                if (final === 'ui') final = 'uei';
+                if (final === 'un') final = 'uen';
             }
 
-            // j, q, x 後接 u 實為 ü
-            if (['j', 'q', 'x'].includes(initial) && final.startsWith('u')) {
-                final = 'v' + final.slice(1);
-            }
+            let displayPy = initial + final.replace(/v/g, 'ü');
+
+            // --- 核心修正 3: 宮保規則對應 ---
             
-            // 捲舌與平舌音的空韻母 (i) 略過不按右手指法
-            if (['zh', 'ch', 'sh', 'r', 'z', 'c', 's'].includes(initial) && final === 'i') {
-                final = '';
-            }
-
-            // 2. 映射到邏輯鍵位名稱
+            // A. 聲母對應表 (拆解至原子鍵)
             const initialMap = {
-                'b': '[B]', 'p': '[P]', 'm': '[M]', 'f': '[F]',
-                'd': '[D]', 't': '[T]', 'n': '[N_L]', 'l': '[L]',
-                'g': '[G]', 'k': '[K]', 'h': '[H]',
-                'j': '[J]', 'q': '[Q]', 'x': '[X]',
-                'zh': '[ZH]', 'ch': '[CH]', 'sh': '[SH]', 'r': '[R_L]',
-                'z': '[Z]', 'c': '[C]', 's': '[S]'
+                'b': ['[B]'], 'p': ['[P]'], 'm': ['[F]', '[B]'], 'f': ['[F]'],
+                'd': ['[D]'], 't': ['[T]'], 'n': ['[L]', '[D]'], 'l': ['[L]'],
+                'g': ['[G]'], 'k': ['[K]'], 'h': ['[H]'],
+                'j': ['[G]'], 'q': ['[K]'], 'x': ['[H]'],
+                'zh': ['[Z]', '[F]'], 'ch': ['[C]', '[L]'], 'sh': ['[S]', '[H]'], 'r': ['[H]', '[G]'],
+                'z': ['[Z]'], 'c': ['[C]'], 's': ['[S]']
             };
 
+            // B. 韻母對應表 (嚴格按照官方文檔規則)
             const finalMap = {
                 'a': ['[A]'], 'o': ['[O]'], 'e': ['[E]'], 'i': ['[I]'], 'u': ['[U]'], 'v': ['[Ü]'],
-                'ai': ['[A]', '[R(-i)]'], 'ei': ['[E]', '[R(-i)]'],
-                'ao': ['[A]', '[R(-u)]'], 'ou': ['[O]', '[R(-u)]'],
-                'an': ['[A]', '[N]'], 'en': ['[E]', '[N]'],
-                'ang': ['[A]', '[NG]'], 'eng': ['[E]', '[NG]'], 'ong': ['[O]', '[NG]'],
+                'ai': ['[A]', '[R]'], 'ei': ['[E]', '[R]'],
+                'ao': ['[A]', '[O]'], 'ou': ['[O]', '[R]'],
+                'an': ['[A]', '[N]'], 'en': ['[N]'],
+                'ang': ['[A]', '[N]', '[E]'], 'eng': ['[N]', '[E]'], 'ong': ['[U]', '[R]', '[O]'],
                 'ia': ['[I]', '[A]'], 'ie': ['[I]', '[E]'],
-                'iao': ['[I]', '[A]', '[R(-u)]'], 'iu': ['[I]', '[O]', '[R(-u)]'],
+                'iao': ['[I]', '[A]', '[O]'], 'iou': ['[I]', '[R]'],
                 'ian': ['[I]', '[A]', '[N]'], 'in': ['[I]', '[N]'],
-                'iang': ['[I]', '[A]', '[NG]'], 'ing': ['[I]', '[NG]'], 'iong': ['[I]', '[O]', '[NG]'],
+                'iang': ['[I]', '[A]', '[N]', '[E]'], 'ing': ['[I]', '[N]', '[E]'], 'iong': ['[I]', '[R]', '[O]'],
                 'ua': ['[U]', '[A]'], 'uo': ['[U]', '[O]'],
-                'uai': ['[U]', '[A]', '[R(-i)]'], 'ui': ['[U]', '[E]', '[R(-i)]'],
-                'uan': ['[U]', '[A]', '[N]'], 'un': ['[U]', '[E]', '[N]'],
-                'uang': ['[U]', '[A]', '[NG]'], 'ueng': ['[U]', '[E]', '[NG]'],
+                'uai': ['[U]', '[A]', '[R]'], 'uei': ['[U]', '[R]'],
+                'uan': ['[U]', '[A]', '[N]'], 'uen': ['[U]', '[N]'],
+                'uang': ['[U]', '[A]', '[R]', '[O]'], 'ueng': ['[U]', '[R]', '[O]'],
                 've': ['[Ü]', '[E]'], 'van': ['[Ü]', '[A]', '[N]'], 'vn': ['[Ü]', '[N]'],
-                'er': ['[R(er)]']
+                'er': ['[R]']
             };
 
-            let logicalKeys = [];
-            if (initial && initialMap[initial]) logicalKeys.push(initialMap[initial]);
-            if (final && finalMap[final]) logicalKeys.push(...finalMap[final]);
+            // 推入聲母邏輯鍵
+            if (initial && initialMap[initial]) logicalKeys.push(...initialMap[initial]);
 
-            // 3. 組合字母顯示字串 (如同 sh u ai 格式)
-            let parts = [];
-            if (initial) parts.push(initial);
-            if (final) {
-                if (final.startsWith('u') && final.length > 1) { parts.push('u', final.slice(1)); }
-                else if (final.startsWith('i') && final.length > 1) { parts.push('i', final.slice(1)); }
-                else if (final.startsWith('v') && final.length > 1) { parts.push('ü', final.slice(1)); }
-                else { parts.push(final.replace('v', 'ü')); }
+            // C. 缺省韻母規則：如果是特定音節，韻母空缺（不需按鍵）
+            const defaultSyllables = ['bu', 'pu', 'fu', 'me', 'de', 'te', 'ne', 'le', 'ge', 'ke', 'he', 'zhi', 'chi', 'shi', 'ri', 'zi', 'ci', 'si'];
+            const currentSyllable = initial + final.replace(/v/g, 'u'); // 比對時統一看作 u
+
+            if (defaultSyllables.includes(currentSyllable)) {
+                // 缺省韻母，什麼都不加
+            } 
+            // D. 單一 'a' 的例外處理
+            else if (initial === '' && final === 'a') {
+                logicalKeys.push('[A]', '[E]');
             }
-            const splitStr = parts.join(' ');
+            // E. 「R 通借為 ei」的捷徑處理
+            else if (final === 'ei' && ['b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h'].includes(initial)) {
+                logicalKeys.push('[R]');
+            } 
+            // 常規韻母推入
+            else if (final && finalMap[final]) {
+                logicalKeys.push(...finalMap[final]);
+            }
 
-            return { splitStr, logicalKeys };
+            return { normalizedPy: displayPy, logicalKeys };
         }
 
-        // 高亮實體鍵盤
         function highlightKeys(logicalKeys) {
             resetKeys();
             logicalKeys.forEach(lKey => {
@@ -434,7 +430,6 @@
             });
         }
 
-        // 恢復實體鍵盤初始狀態
         function resetKeys() {
             document.querySelectorAll('.kb-key, .kb-spacebar').forEach(el => el.classList.remove('active'));
         }
