@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>宮保拼音動態按鍵解析器</title>
+    <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.18.3/dist/index.js"></script>
+    <style>
+        :root {
+            --primary: #d62828; 
+            --bg: #fdf0d5;
+            --text: #003049;
+            --card-bg: #ffffff;
+            --border: #eae2b7;
+        }
+        body {
+            font-family: "PingFang TC", "Heiti TC", "Microsoft JhengHei", sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            margin: 0;
+        }
+        .container {
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 800px;
+        }
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+            font-size: 1.8rem;
+        }
+        .subtitle {
+            text-align: center;
+            color: #669bbc;
+            margin-bottom: 1.5rem;
+            font-size: 0.95rem;
+        }
+        textarea {
+            width: 100%;
+            height: 100px;
+            padding: 15px;
+            font-size: 1.2rem;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            resize: vertical;
+            box-sizing: border-box;
+            margin-bottom: 1rem;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        textarea:focus { border-color: var(--primary); }
+        button {
+            width: 100%;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.1s;
+        }
+        button:hover { background-color: #bc2020; }
+        button:active { transform: scale(0.98); }
+
+        /* 動態鍵盤樣式 */
+        .kb-container {
+            background: #f8f9fa;
+            padding: 30px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            overflow-x: auto;
+        }
+        .kb-row {
+            display: flex;
+            gap: 12px;
+            position: relative;
+        }
+        .kb-key {
+            width: 60px;
+            height: 60px;
+            background: #fff;
+            border: 2px solid #ccc;
+            border-radius: 14px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            position: relative;
+            transition: all 0.15s ease;
+            box-shadow: 0 3px 0 #ccc;
+        }
+        .kb-key.spacer {
+            background: #e9ecef;
+            border-color: #dee2e6;
+            color: transparent;
+            box-shadow: none;
+        }
+        .kb-spacebar {
+            width: 300px;
+            height: 55px;
+            background: #fff;
+            border: 2px solid #ccc;
+            border-radius: 14px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            position: relative;
+            transition: all 0.15s ease;
+            box-shadow: 0 3px 0 #ccc;
+            margin-top: 10px;
+        }
+        /* 按鍵亮起狀態 */
+        .kb-key.active, .kb-spacebar.active {
+            background: var(--primary);
+            color: white;
+            border-color: #a81c1c;
+            box-shadow: 0 0 0 #a81c1c;
+            transform: translateY(3px);
+        }
+        /* 按鍵上的註解文字 (橋接、角落等) */
+        .anno {
+            position: absolute;
+            font-size: 13px;
+            font-weight: bold;
+            pointer-events: none;
+            transition: color 0.15s;
+        }
+        .kb-key.active .anno, .kb-spacebar.active .anno { color: #fff !important; opacity: 0.9; }
+        
+        .anno-bridge {
+            right: -18px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255,255,255,0.8);
+            padding: 0 2px;
+            z-index: 2;
+            border-radius: 3px;
+        }
+        .kb-key.active .anno-bridge { background: transparent; }
+        .anno-under { bottom: -22px; font-size: 15px; }
+        .anno-tr { top: 3px; right: 4px; font-size: 11px; }
+        .anno-bl { bottom: 3px; left: 4px; font-size: 11px; }
+        .anno-br { bottom: 3px; right: 4px; font-size: 11px; }
+
+        .c-purple { color: #9c27b0; }
+        .c-red { color: #d32f2f; }
+        .c-blue { color: #1976d2; }
+
+        /* 解析結果列表 */
+        .output-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 20px;
+	    
+            // for scrolling
+	    /* 關鍵修改如下 */
+	    max-height: 400px;         /* 設定最大高度，超過即顯示滾動條 */
+	    overflow-y: auto;          /* 垂直方向自動顯示滾動條 */
+	    padding-right: 10px;       /* 預留滾動條的空間，避免內容被遮擋 */
+	    border-top: 1px solid var(--border); /* 加入一條線區隔鍵盤區 */
+	    padding-top: 15px;
+	}
+
+	/* 優化滾動條樣式（適用於 Chrome/Edge/Safari） */
+	.output-list::-webkit-scrollbar {
+	    width: 8px;
+	}
+	.output-list::-webkit-scrollbar-track {
+	    background: #f1f1f1;
+	    border-radius: 10px;
+	}
+	.output-list::-webkit-scrollbar-thumb {
+	    background: #ccc;
+	    border-radius: 10px;
+	}
+	.output-list::-webkit-scrollbar-thumb:hover {
+	    background: var(--primary);
+	}
+
+
+        .char-item {
+            padding: 15px;
+            background: white;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .char-item:hover {
+            border-color: var(--primary);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            transform: translateX(5px);
+            background: #fffcfc;
+        }
+        .logical-keys {
+            color: var(--primary);
+            font-weight: bold;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 1.3rem;
+            margin-left: 5px;
+        }
+        .hint {
+            text-align: center;
+            color: #888;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌶️ 宮保拼音 動態鍵位解析器</h1>
+        <div class="subtitle">打字 ➔ 解析 ➔ 滑鼠懸停亮起對應按鍵</div>
+        
+        <textarea id="inputText" placeholder="請輸入想要解析的中文... (例如：帥哥)"></textarea>
+        <button onclick="processConversion()">開始漸進解析</button>
+
+        <div class="kb-container" id="keyboardArea" style="display: none;">
+            <div class="kb-row">
+                <div class="kb-key" id="key-C">C<span class="anno anno-bridge c-purple">ch</span></div>
+                <div class="kb-key" id="key-L">L<span class="anno anno-bridge c-red">n</span></div>
+                <div class="kb-key" id="key-D">D</div>
+                <div class="kb-key" id="key-T">T</div>
+                <div class="kb-key spacer"></div>
+                <div class="kb-key" id="key-U">U</div>
+                <div class="kb-key" id="key-R">R
+                    <span class="anno anno-tr c-blue">er</span>
+                    <span class="anno anno-bl c-red">-i</span>
+                    <span class="anno anno-br c-red">-u</span>
+                </div>
+                <div class="kb-key" id="key-O">O</div>
+            </div>
+            <div class="kb-row">
+                <div class="kb-key" id="key-S">S<span class="anno anno-bridge c-purple">sh</span></div>
+                <div class="kb-key" id="key-H">H<span class="anno anno-bridge c-red">r</span><span class="anno anno-bl c-blue">x</span></div>
+                <div class="kb-key" id="key-G">G<span class="anno anno-bl c-blue">j</span></div>
+                <div class="kb-key" id="key-K">K<span class="anno anno-bl c-blue">q</span></div>
+                <div class="kb-key spacer"></div>
+                <div class="kb-key" id="key-I">I</div>
+                <div class="kb-key" id="key-N">N<span class="anno anno-bridge c-purple">-ng</span></div>
+                <div class="kb-key" id="key-E">E</div>
+            </div>
+            <div class="kb-row">
+                <div class="kb-key" id="key-Z">Z<span class="anno anno-bridge c-purple">zh</span></div>
+                <div class="kb-key" id="key-F">F<span class="anno anno-bridge c-red">m</span></div>
+                <div class="kb-key" id="key-B">B</div>
+                <div class="kb-key" id="key-P">P</div>
+                <div class="kb-key spacer"></div>
+                <div class="kb-key" id="key-Ü">Ü</div>
+                <div class="kb-key spacer" style="color: #999; font-size: 20px;">,</div>
+                <div class="kb-key spacer" style="color: #999; font-size: 20px;">.</div>
+            </div>
+            <div class="kb-row">
+                <div class="kb-spacebar" id="key-A">A<span class="anno anno-under c-red">˽</span></div>
+            </div>
+            <div class="hint">💡 將滑鼠游標停留在下方的文字解析上，即可在此預覽按鍵指法</div>
+        </div>
+
+        <div class="output-list" id="outputList"></div>
+    </div>
+
+    <script>
+        // 將邏輯鍵位映射到實體的 CSS ID 上
+        const physicalKeyMap = {
+            '[B]': ['key-B'], '[P]': ['key-P'], '[M]': ['key-F', 'key-B'], '[F]': ['key-F'],
+            '[D]': ['key-D'], '[T]': ['key-T'], '[N_L]': ['key-L', 'key-D'], '[L]': ['key-L'],
+            '[G]': ['key-G'], '[K]': ['key-K'], '[H]': ['key-H'],
+            '[J]': ['key-G'], '[Q]': ['key-K'], '[X]': ['key-H'],
+            '[ZH]': ['key-Z', 'key-F'], '[CH]': ['key-C', 'key-L'], '[SH]': ['key-S', 'key-H'], '[R_L]': ['key-H', 'key-G'],
+            '[Z]': ['key-Z'], '[C]': ['key-C'], '[S]': ['key-S'],
+            '[A]': ['key-A'], '[O]': ['key-O'], '[E]': ['key-E'], '[I]': ['key-I'], '[U]': ['key-U'], '[Ü]': ['key-Ü'],
+            '[R(-i)]': ['key-R'], '[R(-u)]': ['key-R'], '[R(er)]': ['key-R'],
+            '[N]': ['key-N'], '[NG]': ['key-N', 'key-E']
+        };
+
+        function processConversion() {
+            const text = document.getElementById('inputText').value.trim();
+            if (!text) {
+                alert('請先輸入想要解析的國字喔！');
+                return;
+            }
+
+            const { pinyin } = window.pinyinPro;
+            const outputList = document.getElementById('outputList');
+            outputList.innerHTML = '';
+            document.getElementById('keyboardArea').style.display = 'flex';
+            resetKeys();
+
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                
+                // 僅處理中文字元
+                if (!/[\u4e00-\u9fa5]/.test(char)) continue;
+
+                // 取得各階段拼音
+                const bopo = pinyin(char, { type: 'bopomofo' });
+                const pyStr = pinyin(char, { toneType: 'none' }).replace(/\s+/g, ''); // 移除聲調的基礎羅馬拼音
+                
+                // 解析宮保邏輯
+                const { splitStr, logicalKeys } = parseGongbaoDetails(pyStr);
+                
+                // 建立前端顯示區塊
+                const item = document.createElement('div');
+                item.className = 'char-item';
+                item.innerHTML = `<strong>${char}</strong>&nbsp;=&nbsp;${bopo}&nbsp;=&nbsp;${splitStr}&nbsp;=&nbsp;<span class="logical-keys">${logicalKeys.join(' ')}</span>`;
+                
+                // 綁定滑鼠懸停發光事件
+                item.addEventListener('mouseenter', () => highlightKeys(logicalKeys));
+                item.addEventListener('mouseleave', resetKeys);
+                
+                outputList.appendChild(item);
+            }
+        }
+
+        function parseGongbaoDetails(pinyinStr) {
+            let initial = '';
+            let final = '';
+            
+            // 1. 正規化：處理 y 與 w 零聲母轉換規則
+            if (pinyinStr.startsWith('y')) {
+                if (pinyinStr === 'yi') final = 'i';
+                else if (pinyinStr === 'yu') final = 'v';
+                else if (pinyinStr === 'yue') final = 've';
+                else if (pinyinStr === 'yuan') final = 'van';
+                else if (pinyinStr === 'yun') final = 'vn';
+                else final = 'i' + pinyinStr.slice(1);
+            } else if (pinyinStr.startsWith('w')) {
+                if (pinyinStr === 'wu') final = 'u';
+                else final = 'u' + pinyinStr.slice(1);
+            } else {
+                // 提取標準聲母
+                const initials = ['zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's'];
+                for (let ini of initials) {
+                    if (pinyinStr.startsWith(ini)) {
+                        initial = ini;
+                        final = pinyinStr.slice(ini.length);
+                        break;
+                    }
+                }
+                if (!initial) final = pinyinStr;
+            }
+
+            // j, q, x 後接 u 實為 ü
+            if (['j', 'q', 'x'].includes(initial) && final.startsWith('u')) {
+                final = 'v' + final.slice(1);
+            }
+            
+            // 捲舌與平舌音的空韻母 (i) 略過不按右手指法
+            if (['zh', 'ch', 'sh', 'r', 'z', 'c', 's'].includes(initial) && final === 'i') {
+                final = '';
+            }
+
+            // 2. 映射到邏輯鍵位名稱
+            const initialMap = {
+                'b': '[B]', 'p': '[P]', 'm': '[M]', 'f': '[F]',
+                'd': '[D]', 't': '[T]', 'n': '[N_L]', 'l': '[L]',
+                'g': '[G]', 'k': '[K]', 'h': '[H]',
+                'j': '[J]', 'q': '[Q]', 'x': '[X]',
+                'zh': '[ZH]', 'ch': '[CH]', 'sh': '[SH]', 'r': '[R_L]',
+                'z': '[Z]', 'c': '[C]', 's': '[S]'
+            };
+
+            const finalMap = {
+                'a': ['[A]'], 'o': ['[O]'], 'e': ['[E]'], 'i': ['[I]'], 'u': ['[U]'], 'v': ['[Ü]'],
+                'ai': ['[A]', '[R(-i)]'], 'ei': ['[E]', '[R(-i)]'],
+                'ao': ['[A]', '[R(-u)]'], 'ou': ['[O]', '[R(-u)]'],
+                'an': ['[A]', '[N]'], 'en': ['[E]', '[N]'],
+                'ang': ['[A]', '[NG]'], 'eng': ['[E]', '[NG]'], 'ong': ['[O]', '[NG]'],
+                'ia': ['[I]', '[A]'], 'ie': ['[I]', '[E]'],
+                'iao': ['[I]', '[A]', '[R(-u)]'], 'iu': ['[I]', '[O]', '[R(-u)]'],
+                'ian': ['[I]', '[A]', '[N]'], 'in': ['[I]', '[N]'],
+                'iang': ['[I]', '[A]', '[NG]'], 'ing': ['[I]', '[NG]'], 'iong': ['[I]', '[O]', '[NG]'],
+                'ua': ['[U]', '[A]'], 'uo': ['[U]', '[O]'],
+                'uai': ['[U]', '[A]', '[R(-i)]'], 'ui': ['[U]', '[E]', '[R(-i)]'],
+                'uan': ['[U]', '[A]', '[N]'], 'un': ['[U]', '[E]', '[N]'],
+                'uang': ['[U]', '[A]', '[NG]'], 'ueng': ['[U]', '[E]', '[NG]'],
+                've': ['[Ü]', '[E]'], 'van': ['[Ü]', '[A]', '[N]'], 'vn': ['[Ü]', '[N]'],
+                'er': ['[R(er)]']
+            };
+
+            let logicalKeys = [];
+            if (initial && initialMap[initial]) logicalKeys.push(initialMap[initial]);
+            if (final && finalMap[final]) logicalKeys.push(...finalMap[final]);
+
+            // 3. 組合字母顯示字串 (如同 sh u ai 格式)
+            let parts = [];
+            if (initial) parts.push(initial);
+            if (final) {
+                if (final.startsWith('u') && final.length > 1) { parts.push('u', final.slice(1)); }
+                else if (final.startsWith('i') && final.length > 1) { parts.push('i', final.slice(1)); }
+                else if (final.startsWith('v') && final.length > 1) { parts.push('ü', final.slice(1)); }
+                else { parts.push(final.replace('v', 'ü')); }
+            }
+            const splitStr = parts.join(' ');
+
+            return { splitStr, logicalKeys };
+        }
+
+        // 高亮實體鍵盤
+        function highlightKeys(logicalKeys) {
+            resetKeys();
+            logicalKeys.forEach(lKey => {
+                const pKeys = physicalKeyMap[lKey];
+                if (pKeys) {
+                    pKeys.forEach(pId => {
+                        const el = document.getElementById(pId);
+                        if (el) el.classList.add('active');
+                    });
+                }
+            });
+        }
+
+        // 恢復實體鍵盤初始狀態
+        function resetKeys() {
+            document.querySelectorAll('.kb-key, .kb-spacebar').forEach(el => el.classList.remove('active'));
+        }
+    </script>
+</body>
+</html>
